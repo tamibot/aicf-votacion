@@ -115,7 +115,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 const MAX = 3;
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let DATA = [], CFG = null, SEL = {}, zoomAt = null;
+let DATA = [], SEL = {}, zoomAt = null;
 try { SEL = JSON.parse(localStorage.getItem('aicf-pw') || '{}'); } catch (e) {}
 const guardarLocal = () => { try { localStorage.setItem('aicf-pw', JSON.stringify(SEL)); } catch (e) {} };
 let tAviso; function aviso(t) { const a = $('#aviso'); a.textContent = t; a.hidden = false; clearTimeout(tAviso); tAviso = setTimeout(() => a.hidden = true, 2800); }
@@ -177,23 +177,30 @@ let x0 = null;
 $('#zoom').addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
 $('#zoom').addEventListener('touchend', e => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 50) mover(dx < 0 ? 1 : -1); });
 
-// Envío: un POST al Formulario de Google que sirve de base de datos (config.json trae su id y sus campos).
+// Envío: POST al Worker de Cloudflare (base D1). Un voto por teléfono: volver a votar reemplaza el anterior.
+const API = 'https://aicf-votos.aicontentfest.workers.dev';
+function cid() {
+  let c = null; try { c = localStorage.getItem('aicf-pw-cid'); } catch (e) {}
+  if (!c) { c = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(36).slice(2)); try { localStorage.setItem('aicf-pw-cid', c); } catch (e) {} }
+  return c;
+}
 $('#enviar').onclick = async () => {
-  if (!CFG?.formId) { aviso('La votación abre en unos minutos. Tus marcas quedan guardadas en este teléfono.'); return; }
   const b = $('#enviar'); b.disabled = true; b.textContent = 'Enviando…';
-  const fd = new FormData();
-  DATA.forEach(f => fd.append(CFG.campos['f' + f.n], mios(f.n).join(', ')));
-  fd.append(CFG.campos.nombre, $('#nombre').value.trim());
+  const voto = { cid: cid(), nombre: $('#nombre').value.trim() };
+  DATA.forEach(f => voto['f' + f.n] = mios(f.n));
+  if (new URLSearchParams(location.search).has('prueba')) voto.prueba = 1;
   try {
-    await fetch(`https://docs.google.com/forms/d/e/${CFG.formId}/formResponse`, { method: 'POST', mode: 'no-cors', body: fd });
+    const r = await fetch(API + '/voto', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(voto) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.ok) throw new Error(d.error || r.status);
     $('#gracias').hidden = false; window.scrollTo(0, 0);
-  } catch (e) { aviso('No se pudo enviar. Revisa tu conexión e inténtalo otra vez.'); }
+  } catch (e) { aviso('No se pudo enviar tu voto. Revisa tu conexión e inténtalo otra vez.'); }
   b.disabled = false; b.textContent = 'Enviar mi voto';
+  pintarLista();
 };
 $('#otraVez').onclick = () => { $('#gracias').hidden = true; };
 
 (async () => {
-  try { CFG = await (await fetch('config.json', { cache: 'no-store' })).json(); } catch (e) { CFG = null; }
   try { DATA = await (await fetch('opciones.json')).json(); } catch (e) { aviso('No se pudo cargar la lista de afiches.'); return; }
   armar();
 })();

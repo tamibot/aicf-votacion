@@ -1,0 +1,9 @@
+name = "aicf-votos"
+main = "index.js"
+compatibility_date = "2025-11-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "aicf-votos"
+database_id = "847ccba2-1627-4bd1-89dd-34d83842c8b5"
